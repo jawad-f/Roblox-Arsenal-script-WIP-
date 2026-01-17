@@ -1,0 +1,283 @@
+--// Load Rayfield
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+--// Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+--// Player
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    Character = char
+    HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
+end)
+
+------------------------------------------------
+--// WINDOW
+------------------------------------------------
+local Window = Rayfield:CreateWindow({
+    Name = "Rayfield | Movement + Combat",
+    LoadingTitle = "Loading Hub",
+    LoadingSubtitle = "PP :3",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "RayfieldHub",
+        FileName = "Main"
+    },
+    KeySystem = false
+})
+
+------------------------------------------------
+--// MOVEMENT TAB
+------------------------------------------------
+local MovementTab = Window:CreateTab("Movement", 4483362458)
+MovementTab:CreateSection("Movement")
+
+local Flying = false
+local NoclipEnabled = false
+local FlySpeed = 50
+local WalkSpeedValue = 16
+
+local BodyVelocity, BodyGyro
+local FlyConnection
+
+-- Noclip
+RunService.Stepped:Connect(function()
+    if NoclipEnabled and Character then
+        for _, v in ipairs(Character:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- WalkSpeed Lock
+RunService.RenderStepped:Connect(function()
+    local hum = Character and Character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.WalkSpeed = WalkSpeedValue
+    end
+end)
+
+-- Fly
+local function StartFly()
+    NoclipEnabled = true
+
+    BodyVelocity = Instance.new("BodyVelocity")
+    BodyVelocity.MaxForce = Vector3.new(1e9,1e9,1e9)
+    BodyVelocity.Parent = HumanoidRootPart
+
+    BodyGyro = Instance.new("BodyGyro")
+    BodyGyro.MaxTorque = Vector3.new(1e9,1e9,1e9)
+    BodyGyro.Parent = HumanoidRootPart
+
+    FlyConnection = RunService.RenderStepped:Connect(function()
+        if not Flying then return end
+        local move = Vector3.zero
+        local cam = Camera
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0,1,0) end
+
+        BodyVelocity.Velocity = move * FlySpeed
+        BodyGyro.CFrame = cam.CFrame
+    end)
+end
+
+local function StopFly()
+    if FlyConnection then FlyConnection:Disconnect() end
+    if BodyVelocity then BodyVelocity:Destroy() end
+    if BodyGyro then BodyGyro:Destroy() end
+    NoclipEnabled = false
+end
+
+-- Movement UI
+MovementTab:CreateToggle({
+    Name = "Fly (Auto Noclip)",
+    CurrentValue = false,
+    Callback = function(v)
+        Flying = v
+        if v then StartFly() else StopFly() end
+    end
+})
+
+MovementTab:CreateSlider({
+    Name = "Fly Speed",
+    Range = {20,150},
+    Increment = 5,
+    CurrentValue = 50,
+    Callback = function(v) FlySpeed = v end
+})
+
+MovementTab:CreateSlider({
+    Name = "WalkSpeed",
+    Range = {16,500},
+    Increment = 1,
+    CurrentValue = 16,
+    Callback = function(v) WalkSpeedValue = v end
+})
+
+MovementTab:CreateToggle({
+    Name = "Noclip (Manual)",
+    CurrentValue = false,
+    Callback = function(v)
+        if not Flying then
+            NoclipEnabled = v
+        end
+    end
+})
+
+------------------------------------------------
+--// COMBAT TAB (AIMBOT)
+------------------------------------------------
+local CombatTab = Window:CreateTab("Combat", 4483362458)
+CombatTab:CreateSection("Aimbot (Hold RMB)")
+
+local AimbotEnabled = false
+local AimFOV = 180
+local AimSmoothness = 0.15
+
+local function GetTorso(char)
+    return char:FindFirstChild("UpperTorso")
+        or char:FindFirstChild("Torso")
+        or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function GetClosestPlayer()
+    local closest, shortest = nil, math.huge
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local part = GetTorso(plr.Character)
+            if part then
+                local pos, onscreen = Camera:WorldToViewportPoint(part.Position)
+                if onscreen then
+                    local dist = (Vector2.new(pos.X,pos.Y) - Vector2.new(Mouse.X,Mouse.Y)).Magnitude
+                    if dist < AimFOV and dist < shortest then
+                        shortest = dist
+                        closest = plr
+                    end
+                end
+            end
+        end
+    end
+
+    return closest
+end
+
+-- Aimbot Loop (RMB)
+RunService.RenderStepped:Connect(function()
+    if not AimbotEnabled then return end
+    if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+
+    local target = GetClosestPlayer()
+    if target and target.Character then
+        local part = GetTorso(target.Character)
+        if part then
+            local cf = CFrame.new(Camera.CFrame.Position, part.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(cf, AimSmoothness)
+        end
+    end
+end)
+
+-- Aimbot UI
+CombatTab:CreateToggle({
+    Name = "Aimbot (RMB)",
+    CurrentValue = false,
+    Callback = function(v) AimbotEnabled = v end
+})
+
+CombatTab:CreateSlider({
+    Name = "Aimbot FOV",
+    Range = {50,500},
+    Increment = 10,
+    CurrentValue = 180,
+    Callback = function(v) AimFOV = v end
+})
+
+CombatTab:CreateSlider({
+    Name = "Aimbot Smoothness",
+    Range = {0.05,0.5},
+    Increment = 0.01,
+    CurrentValue = 0.15,
+    Callback = function(v) AimSmoothness = v end
+})
+
+------------------------------------------------
+--// VISUALS TAB (ESP)
+------------------------------------------------
+local VisualTab = Window:CreateTab("Visuals", 4483362458)
+VisualTab:CreateSection("ESP (No Team Check)")
+
+local ESPEnabled = false
+local ESPObjects = {}
+
+local function ClearESP()
+    for _, v in pairs(ESPObjects) do
+        v:Destroy()
+    end
+    table.clear(ESPObjects)
+end
+
+local function CreateESP(player)
+    if player == LocalPlayer then return end
+
+    local box = Instance.new("BoxHandleAdornment")
+    box.Size = Vector3.new(4,6,2)
+    box.AlwaysOnTop = true
+    box.ZIndex = 5
+    box.Color3 = Color3.fromRGB(255, 60, 60)
+    box.Transparency = 0.6
+    box.Parent = workspace
+
+    ESPObjects[player] = box
+end
+
+RunService.RenderStepped:Connect(function()
+    if not ESPEnabled then
+        ClearESP()
+        return
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            if not ESPObjects[plr] then
+                CreateESP(plr)
+            end
+            ESPObjects[plr].Adornee = plr.Character.HumanoidRootPart
+        end
+    end
+end)
+
+VisualTab:CreateToggle({
+    Name = "ESP (Boxes)",
+    CurrentValue = false,
+    Callback = function(v)
+        ESPEnabled = v
+        if not v then ClearESP() end
+    end
+})
+
+------------------------------------------------
+--// UI TOGGLE
+------------------------------------------------
+MovementTab:CreateKeybind({
+    Name = "Toggle UI",
+    CurrentKeybind = "RightShift",
+    HoldToInteract = false,
+    Callback = function()
+        Rayfield:Toggle()
+    end
+})
